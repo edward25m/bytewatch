@@ -1,0 +1,68 @@
+name: Build ByteWatch
+
+on:
+  push:
+    branches: [main]
+    paths-ignore: ['**.md']
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  windows:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build Windows app
+        shell: pwsh
+        run: dotnet build windows/ByteWatch.csproj -c Release -p:Version=1.0.${{ github.run_number }}
+      - name: Collect
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Force out | Out-Null
+          Copy-Item windows/bin/Release/net48/ByteWatch.exe out/ByteWatch.exe
+      - uses: actions/upload-artifact@v4
+        with:
+          name: pc
+          path: out/ByteWatch.exe
+
+  android:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.9'
+      - name: Build phone app
+        working-directory: android
+        run: gradle assembleRelease --no-daemon --stacktrace
+      - run: mkdir -p out && cp android/app/build/outputs/apk/release/app-release.apk out/ByteWatch.apk
+      - uses: actions/upload-artifact@v4
+        with:
+          name: apk
+          path: out/ByteWatch.apk
+
+  release:
+    needs: [windows, android]
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          path: out
+          merge-multiple: true
+      - uses: softprops/action-gh-release@v2
+        with:
+          tag_name: v1.0.${{ github.run_number }}
+          name: ByteWatch 1.0.${{ github.run_number }}
+          body: |
+            **Laptop (Windows 10/11):** download ByteWatch.exe and run it. It installs itself, asks Windows for admin permission once, then starts with Windows and sits near the clock.
+            **Phone (Android 10+):** download ByteWatch.apk and open it to install (or tap Check for updates inside the app). Turn on "Usage access" when it asks.
+          files: |
+            out/ByteWatch.apk
+            out/ByteWatch.exe
+          make_latest: true
