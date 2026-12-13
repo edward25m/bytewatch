@@ -8,7 +8,6 @@ import android.content.pm.ApplicationInfo;
 import android.content.pm.PackageManager;
 import android.graphics.drawable.Drawable;
 import android.net.ConnectivityManager;
-import android.net.TrafficStats;
 import android.os.Process;
 
 import java.io.BufferedReader;
@@ -70,8 +69,8 @@ public final class Usage {
         if (k != null) return k;
         PackageManager pm = c.getPackageManager();
         String name;
-        if (uid == TrafficStats.UID_TETHERING) { k = "uid:tether"; name = "Hotspot & tethering"; }
-        else if (uid == TrafficStats.UID_REMOVED) { k = "uid:removed"; name = "Removed apps"; }
+        if (uid == NetworkStats.Bucket.UID_TETHERING) { k = "uid:tether"; name = "Hotspot & tethering"; }
+        else if (uid == NetworkStats.Bucket.UID_REMOVED) { k = "uid:removed"; name = "Removed apps"; }
         else if (uid == 0) { k = "uid:0"; name = "Android OS"; }
         else if (uid == 1000) { k = "uid:1000"; name = "Android system"; }
         else {
