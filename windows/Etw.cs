@@ -11,6 +11,9 @@ namespace ByteWatch
         public delegate void PacketHandler(int pid, int bytes, bool upload, bool local);
         public event PacketHandler Packet;
         public string Error { get; private set; }
+        /// Skip the private session and use Windows' shared kernel session (fallback when the private one stays silent).
+        public bool UseSharedSession;
+        public bool OnSharedSession => activeName == KernelLoggerName;
         public bool Running { get; private set; }
 
         const string SessionName = "ByteWatch Kernel Session";
@@ -57,7 +60,7 @@ namespace ByteWatch
         {
             Error = null;
             // Windows 8+ lets apps run their own private kernel session; older/odd setups fall back to the shared one.
-            if (!StartSession(SessionName, SessionGuid, EVENT_TRACE_SYSTEM_LOGGER_MODE) &&
+            if ((UseSharedSession || !StartSession(SessionName, SessionGuid, EVENT_TRACE_SYSTEM_LOGGER_MODE)) &&
                 !StartSession(KernelLoggerName, SystemTraceControlGuid, 0))
                 return false;
 

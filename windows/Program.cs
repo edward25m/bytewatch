@@ -122,12 +122,26 @@ namespace ByteWatch
         /// A second launch (Start menu, desktop) just brings this window forward, even when this copy runs as admin.
         static void ListenForShow()
         {
-            var sec = new EventWaitHandleSecurity();
-            sec.AddAccessRule(new EventWaitHandleAccessRule(new SecurityIdentifier(WellKnownSidType.WorldSid, null),
-                EventWaitHandleRights.Synchronize | EventWaitHandleRights.Modify, AccessControlType.Allow));
-            EventWaitHandle ev;
-            try { ev = new EventWaitHandle(false, EventResetMode.AutoReset, ShowEventName, out _, sec); }
-            catch { return; }
+            // Everyone may signal it, and the low integrity label lets a normal (non-admin) copy reach this admin copy.
+            EventWaitHandle ev = null;
+            try
+            {
+                var sec = new EventWaitHandleSecurity();
+                sec.SetSecurityDescriptorSddlForm("D:(A;;0x1F0003;;;WD)S:(ML;;NW;;;LW)");
+                ev = new EventWaitHandle(false, EventResetMode.AutoReset, ShowEventName, out _, sec);
+            }
+            catch (Exception ex) { Program.Log("show event (labelled): " + ex.Message); }
+            if (ev == null)
+            {
+                try
+                {
+                    var sec = new EventWaitHandleSecurity();
+                    sec.AddAccessRule(new EventWaitHandleAccessRule(new SecurityIdentifier(WellKnownSidType.WorldSid, null),
+                        EventWaitHandleRights.Synchronize | EventWaitHandleRights.Modify, AccessControlType.Allow));
+                    ev = new EventWaitHandle(false, EventResetMode.AutoReset, ShowEventName, out _, sec);
+                }
+                catch { return; }
+            }
             new Thread(() =>
             {
                 while (true)

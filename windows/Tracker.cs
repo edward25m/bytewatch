@@ -49,10 +49,13 @@ namespace ByteWatch
             tick = new Timer(_ => Tick(), null, 1000, 1000);
         }
 
+        static long packets, lastPackets, lastNicBytes = -1;
+        static bool shared;
+
         public static bool StartEngine()
         {
             try { etw?.Dispose(); } catch { }
-            etw = new Etw();
+            etw = new Etw { UseSharedSession = shared };
             etw.Packet += OnPacket;
             bool ok = etw.Start();
             if (!ok) Program.Log("engine: " + etw.Error);
@@ -77,6 +80,7 @@ namespace ByteWatch
 
         static void OnPacket(int pid, int bytes, bool upload, bool local)
         {
+            Interlocked.Increment(ref packets);
             if (local && !Config.CountLocal) return;
             var info = Apps.ForPid(pid);
             lock (gate)
@@ -127,8 +131,36 @@ namespace ByteWatch
                 }
                 if (newDay) { Store.Save(); ComputeMonthBase(); }
                 if (++ticks % 30 == 0) { Store.Save(); Apps.Save(); }
+                if (ticks % 20 == 0) HealthCheck();
             }
             catch (Exception ex) { Program.Log("tick: " + ex.Message); }
+        }
+
+        /// If the network adapters moved data but no events arrived, the private session isn't working on this PC:
+        /// switch to Windows' shared kernel session.
+        static void HealthCheck()
+        {
+            try
+            {
+                long nic = 0;
+                foreach (var n in System.Net.NetworkInformation.NetworkInterface.GetAllNetworkInterfaces())
+                {
+                    if (n.OperationalStatus != System.Net.NetworkInformation.OperationalStatus.Up ||
+                        n.NetworkInterfaceType == System.Net.NetworkInformation.NetworkInterfaceType.Loopback) continue;
+                    var st = n.GetIPStatistics();
+                    nic += st.BytesReceived + st.BytesSent;
+                }
+                long p = Interlocked.Read(ref packets);
+                if (lastNicBytes >= 0 && Live && !shared && nic - lastNicBytes > 512 * 1024 && p == lastPackets)
+                {
+                    Program.Log("engine: no events from the private session; switching to the shared kernel session");
+                    shared = true;
+                    StartEngine();
+                }
+                lastNicBytes = nic;
+                lastPackets = Interlocked.Read(ref packets);
+            }
+            catch (Exception ex) { Program.Log("health: " + ex.Message); }
         }
 
         public static List<LiveApp> Snapshot()
