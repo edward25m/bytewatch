@@ -52,7 +52,15 @@ public class MainActivity extends Activity {
         super.onCreate(b);
         if (b != null) tab = b.getInt("tab", 0);
         build();
+        // In battery saver mode ByteWatch can open straight into the app launcher
+        if (b == null && Prefs.sp(this).getBoolean("launcherInSaver", true) && LauncherActivity.hasApps(this)) {
+            try {
+                android.os.PowerManager pm = getSystemService(android.os.PowerManager.class);
+                if (pm != null && pm.isPowerSaveMode()) startActivity(new Intent(this, LauncherActivity.class));
+            } catch (Exception ignored) {}
+        }
         SaveJob.schedule(this);
+        if (MeterService.isOn(this)) try { startForegroundService(new Intent(this, MeterService.class)); } catch (Exception ignored) {}
         bg.execute(() -> Usage.catchUp(getApplicationContext()));
         if (Prefs.autoUpdate(this) && System.currentTimeMillis() - Prefs.lastUpdateCheck(this) > 24 * 3600_000L) {
             Prefs.lastUpdateCheck(this, System.currentTimeMillis());
@@ -90,7 +98,7 @@ public class MainActivity extends Activity {
         tab = t;
         stopLive();
         nav.removeAllViews();
-        String[] names = {"Live", "History", "Settings"};
+        String[] names = {"Live", "History", "Tools", "Settings"};
         for (int i = 0; i < names.length; i++) {
             final int ii = i;
             TextView item = Ui.bold(this, names[i], 13, i == t ? Ui.DOWN : Ui.MUTED);
@@ -103,6 +111,7 @@ public class MainActivity extends Activity {
         content.removeAllViews();
         if (t == 0) content.addView(buildLive());
         else if (t == 1) content.addView(buildHistory());
+        else if (t == 2) content.addView(buildTools());
         else content.addView(buildSettings());
         if (t == 0 && resumed) startLive();
     }
@@ -114,7 +123,7 @@ public class MainActivity extends Activity {
             refreshAccessCard();
             startLive();
         }
-        if (tab == 2) showTab(2); // usage access may have just been granted
+        if (tab >= 2) showTab(tab); // a permission may have just been granted
     }
 
     @Override protected void onPause() {
@@ -754,6 +763,96 @@ public class MainActivity extends Activity {
         }
     }
 
+    // ------------------------------------------------------------------ TOOLS
+
+    private View buildTools() {
+        ScrollView[] h = new ScrollView[1];
+        LinearLayout col = page(h);
+        col.addView(title("Tools"), Ui.margins(Ui.lp(-1, -2), this, 4, 4, 0, 12));
+
+        // the speed meter switch sits on top
+        LinearLayout mc = card(col);
+        LinearLayout mr = Ui.hbox(this);
+        LinearLayout mt = Ui.vbox(this);
+        mt.addView(Ui.bold(this, "Speed in status bar", 16, Ui.TEXT));
+        TextView md = Ui.text(this, "Shows the live speed at the top of the screen. Stays on until you switch it off.", 13, Ui.MUTED);
+        md.setLineSpacing(0, 1.2f);
+        md.setPadding(0, Ui.dp(this, 6), Ui.dp(this, 8), 0);
+        mt.addView(md);
+        mr.addView(mt, Ui.lp(0, -2, 1));
+        mr.addView(meterSwitch());
+        mc.addView(mr);
+
+        String[][] tools = {
+                {"Storage", "Big files, junk, duplicates, caches", "▤", "storage"},
+                {"Apps", "Unused apps, permissions, bloatware", "◫", "apps"},
+                {"Notification history", "Deleted messages and missed notifications", "◉", "notif"},
+                {"Mobile data saver", "Stop apps using mobile data in the background", "⇅", "saver"},
+                {"Speed test", "Download, upload and ping", "◷", "speed"},
+                {"Ping & DNS", "FC 27 servers, site checks, faster DNS", "◎", "ping"},
+                {"Converter", "Units and currency (MWK)", "⇄", "conv"},
+                {"App launcher", "Open any app from battery saver", "▦", "launch"},
+        };
+        int[] colors = {0xFF3B82F6, 0xFF8B5CF6, 0xFF0EA5E9, 0xFF6366F1, 0xFF3B82F6, 0xFF8B5CF6, 0xFF0EA5E9, 0xFF6366F1};
+        LinearLayout rowL = null;
+        for (int i = 0; i < tools.length; i++) {
+            if (i % 2 == 0) {
+                rowL = Ui.hbox(this);
+                rowL.setBaselineAligned(false);
+                col.addView(rowL, Ui.margins(Ui.lp(-1, -2), this, 0, 0, 0, 10));
+            }
+            final String id = tools[i][3];
+            LinearLayout tile = Ui.vbox(this);
+            tile.setBackground(Ui.card(this));
+            tile.setPadding(Ui.dp(this, 14), Ui.dp(this, 14), Ui.dp(this, 14), Ui.dp(this, 14));
+            tile.setForeground(new android.graphics.drawable.RippleDrawable(ColorStateList.valueOf(Ui.dark ? 0x33FFFFFF : 0x1A000000), null, Ui.round(this, 0xFFFFFFFF, 18)));
+            tile.setClickable(true);
+            tile.setOnClickListener(v -> openTool(id));
+            TextView ic = Ui.bold(this, tools[i][2], 18, colors[i]);
+            ic.setGravity(Gravity.CENTER);
+            ic.setBackground(Ui.round(this, (colors[i] & 0x00FFFFFF) | (Ui.dark ? 0x40000000 : 0x22000000), 12));
+            tile.addView(ic, Ui.lp(Ui.dp(this, 40), Ui.dp(this, 40)));
+            TextView tn = Ui.bold(this, tools[i][0], 15, Ui.TEXT);
+            tn.setPadding(0, Ui.dp(this, 12), 0, 0);
+            tile.addView(tn);
+            TextView td = Ui.text(this, tools[i][1], 12, Ui.MUTED);
+            td.setPadding(0, Ui.dp(this, 4), 0, 0);
+            td.setLines(2);
+            tile.addView(td);
+            rowL.addView(tile, Ui.margins(Ui.lp(0, -2, 1), this, i % 2 == 0 ? 0 : 5, 0, i % 2 == 0 ? 5 : 0, 0));
+        }
+        return h[0];
+    }
+
+    private void openTool(String id) {
+        Class<?> c;
+        switch (id) {
+            case "storage": c = StorageActivity.class; break;
+            case "apps": c = AppsActivity.class; break;
+            case "notif": c = NotifHistoryActivity.class; break;
+            case "saver": c = DataSaverActivity.class; break;
+            case "speed": c = SpeedTestActivity.class; break;
+            case "ping": c = PingActivity.class; break;
+            case "conv": c = ConverterActivity.class; break;
+            default: c = LauncherActivity.class; break;
+        }
+        startActivity(new Intent(this, c));
+    }
+
+    private Switch meterSwitch() {
+        Switch sw = new Switch(this);
+        sw.setChecked(MeterService.isOn(this));
+        sw.setThumbTintList(ColorStateList.valueOf(0xFFFFFFFF));
+        sw.setTrackTintList(new ColorStateList(new int[][]{{android.R.attr.state_checked}, {}}, new int[]{Ui.DOWN, Ui.dark ? 0xFF33405C : 0xFFCBD5E1}));
+        sw.setOnCheckedChangeListener((b, on) -> {
+            if (on && android.os.Build.VERSION.SDK_INT >= 33
+                    && checkSelfPermission(android.Manifest.permission.POST_NOTIFICATIONS) != android.content.pm.PackageManager.PERMISSION_GRANTED)
+                requestPermissions(new String[]{android.Manifest.permission.POST_NOTIFICATIONS}, 7);
+            MeterService.setOn(this, on);
+        });
+        return sw;
+    }
+
     // ------------------------------------------------------------------ SETTINGS
 
     private View buildSettings() {
@@ -769,6 +868,19 @@ public class MainActivity extends Activity {
             chips.addView(Ui.chip(this, o[1], Prefs.theme(this).equals(o[0]), v -> { Prefs.theme(this, o[0]); build(); }),
                     Ui.margins(Ui.lp(-2, -2), this, 0, 10, 8, 0));
         th.addView(chips);
+
+        section(col, "Status bar");
+        LinearLayout sm = settingRow(col, "Speed in status bar", "The live speed at the top of the screen, like Xiaomi phones. Stays on (also after a restart) until you switch it off.");
+        sm.addView(meterSwitch(), Ui.margins(Ui.lp(-2, -2), this, 0, 8, 0, 0));
+
+        section(col, "Battery saver");
+        LinearLayout ls = settingRow(col, "Open the app launcher in battery saver", "When the phone is in power saving mode, ByteWatch opens straight into your App launcher list.");
+        Switch lsw = new Switch(this);
+        lsw.setChecked(Prefs.sp(this).getBoolean("launcherInSaver", true));
+        lsw.setThumbTintList(ColorStateList.valueOf(0xFFFFFFFF));
+        lsw.setTrackTintList(new ColorStateList(new int[][]{{android.R.attr.state_checked}, {}}, new int[]{Ui.DOWN, Ui.dark ? 0xFF33405C : 0xFFCBD5E1}));
+        lsw.setOnCheckedChangeListener((bb, on) -> Prefs.sp(this).edit().putBoolean("launcherInSaver", on).apply());
+        ls.addView(lsw, Ui.margins(Ui.lp(-2, -2), this, 0, 8, 0, 0));
 
         section(col, "Tracking");
         boolean access = Usage.hasAccess(this);

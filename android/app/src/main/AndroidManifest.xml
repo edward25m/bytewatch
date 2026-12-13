@@ -2,16 +2,25 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android"
     xmlns:tools="http://schemas.android.com/tools">
 
+
     <uses-permission android:name="android.permission.INTERNET" />
     <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
-    <!-- per-app data usage from Android's own counters (granted in Settings > Usage access) -->
+    <!-- per-app data usage and app sizes from Android's own counters (Settings > Usage access) -->
     <uses-permission android:name="android.permission.PACKAGE_USAGE_STATS"
         tools:ignore="ProtectedPermissions" />
-    <!-- to show the name and icon of every app that used data -->
+    <!-- to show the name and icon of every app -->
     <uses-permission android:name="android.permission.QUERY_ALL_PACKAGES"
         tools:ignore="QueryAllPackagesPermission" />
     <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
     <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
+    <uses-permission android:name="android.permission.REQUEST_DELETE_PACKAGES" />
+    <!-- status-bar speed meter -->
+    <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_SPECIAL_USE" />
+    <!-- storage manager: scan and clean the whole phone storage -->
+    <uses-permission android:name="android.permission.MANAGE_EXTERNAL_STORAGE"
+        tools:ignore="ScopedStorage" />
 
     <application
         android:label="ByteWatch"
@@ -31,11 +40,55 @@
             </intent-filter>
         </activity>
 
+        <activity android:name=".StorageActivity" android:configChanges="uiMode|orientation|screenSize|screenLayout" />
+        <activity android:name=".AppsActivity" android:configChanges="uiMode|orientation|screenSize|screenLayout" />
+        <activity android:name=".NotifHistoryActivity" android:configChanges="uiMode|orientation|screenSize|screenLayout" />
+        <activity android:name=".DataSaverActivity" android:configChanges="uiMode|orientation|screenSize|screenLayout" />
+        <activity android:name=".SpeedTestActivity" android:configChanges="uiMode|orientation|screenSize|screenLayout" />
+        <activity android:name=".PingActivity" android:configChanges="uiMode|orientation|screenSize|screenLayout" />
+        <activity android:name=".ConverterActivity" android:configChanges="uiMode|orientation|screenSize|screenLayout"
+            android:windowSoftInputMode="adjustResize" />
+        <activity android:name=".LauncherActivity" android:configChanges="uiMode|orientation|screenSize|screenLayout" />
+
         <service
             android:name=".SaveJob"
             android:exported="false"
             android:permission="android.permission.BIND_JOB_SERVICE" />
 
+        <service
+            android:name=".MeterService"
+            android:exported="false"
+            android:foregroundServiceType="specialUse">
+            <property
+                android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE"
+                android:value="Shows the live internet speed in the status bar, chosen by the user" />
+        </service>
+
+        <service
+            android:name=".NotifListener"
+            android:exported="true"
+            android:label="ByteWatch notification history"
+            android:permission="android.permission.BIND_NOTIFICATION_LISTENER_SERVICE">
+            <intent-filter>
+                <action android:name="android.service.notification.NotificationListenerService" />
+            </intent-filter>
+        </service>
+
+        <receiver android:name=".BootReceiver" android:exported="true">
+            <intent-filter>
+                <action android:name="android.intent.action.BOOT_COMPLETED" />
+                <action android:name="android.intent.action.MY_PACKAGE_REPLACED" />
+            </intent-filter>
+        </receiver>
+
         <receiver android:name=".InstallReceiver" android:exported="false" />
+
+        <provider
+            android:name="rikka.shizuku.ShizukuProvider"
+            android:authorities="${applicationId}.shizuku"
+            android:multiprocess="false"
+            android:enabled="true"
+            android:exported="true"
+            android:permission="android.permission.INTERACT_ACROSS_USERS_FULL" />
     </application>
 </manifest>
